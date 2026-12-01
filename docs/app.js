@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.6.1';
+  const VERSION = '1.7.0';
 
   // ------------------------------------------------------------------
   // Speicher (nur lokal auf dem Gerät)
@@ -879,19 +879,47 @@
       id: 'p-' + Date.now().toString(36),
       name: '', rounds: 3, round: 180, rest: 60, prep: 10, warn: 5,
     };
-    editing = { mode: 'equal', pyrStart: 10, pyrStep: 10, pyrPeak: 30, restMode: 'equal', restStart: 10, restStep: 10,
-      stations: 6, station: 60, change: 1, circuits: 3, circuitRest: 120, warmup: 0, cooldown: 0, ...editing };
-    editSteps = (editing.steps && editing.steps.length ? editing.steps : DEFAULT_STEPS).map(st => ({ ...st }));
+    fillEditor(editing);
     $('#editTitle').textContent = editingIsNew ? 'Neues Profil' : 'Profil bearbeiten';
+    $('#btnDelete').hidden = editingIsNew;
+    $('#btnDuplicate').hidden = editingIsNew;
+    $('#btnResetProfile').hidden = editingIsNew || !DEFAULT_PROFILES.some(d => d.id === editing.id);
+    updateEditTotal();
+  }
+
+  function fillEditor(source) {
+    editing = { mode: 'equal', pyrStart: 10, pyrStep: 10, pyrPeak: 30, restMode: 'equal', restStart: 10, restStep: 10,
+      stations: 6, station: 60, change: 1, circuits: 3, circuitRest: 120, warmup: 0, cooldown: 0, ...source };
+    editSteps = (editing.steps && editing.steps.length ? editing.steps : DEFAULT_STEPS).map(st => ({ ...st }));
     $('#fName').value = editing.name;
     ['rounds', 'round', 'rest', 'prep', 'warn', 'pyrStart', 'pyrStep', 'pyrPeak', 'restStart', 'restStep',
       'stations', 'station', 'change', 'circuits', 'circuitRest', 'warmup', 'cooldown'].forEach(f => setField(f, editing[f]));
     setEditMode(editing.mode);
     setRestMode(editing.restMode);
-    $('#btnDelete').hidden = editingIsNew;
-    $('#btnDuplicate').hidden = editingIsNew;
-    updateEditTotal();
   }
+
+  // Ein Standardprofil im Editor auf seine ursprünglichen Werte setzen (übernommen erst beim Speichern)
+  $('#btnResetProfile').addEventListener('click', () => {
+    const original = DEFAULT_PROFILES.find(d => d.id === editing.id);
+    if (!original) return;
+    fillEditor({ ...original });
+    updateEditTotal();
+    toast('Standardwerte eingesetzt – zum Übernehmen „Speichern“ tippen');
+  });
+
+  // Alle Standardprofile wiederherstellen, eigene Profile behalten
+  $('#btnResetDefaults').addEventListener('click', () => {
+    if (!confirm('Alle Standardprofile auf ihre ursprünglichen Werte zurücksetzen? Gelöschte Standardprofile kommen zurück, eigene Profile bleiben erhalten.')) return;
+    const defaultIds = DEFAULT_PROFILES.map(d => d.id);
+    const custom = profiles.filter(p => !defaultIds.includes(p.id));
+    profiles = [...DEFAULT_PROFILES.map(d => ({ ...d })), ...custom];
+    if (!profiles.some(p => p.id === activeId)) activeId = profiles[0].id;
+    saveProfiles();
+    saveActive();
+    if (T.state !== 'running') resetTimer();
+    renderProfiles();
+    toast('Standardprofile zurückgesetzt');
+  });
 
   // Plus/Minus-Tasten mit Gedrückthalten
   $$('#editForm [data-field]').forEach(box => {

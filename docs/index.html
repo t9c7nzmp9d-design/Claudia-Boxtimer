@@ -58,6 +58,8 @@
       <p class="muted">Tippe auf ein Profil, um es zu verwenden. Mit „Bearbeiten“ änderst du Zeiten und Runden.</p>
       <ul class="profile-list" id="profileList"></ul>
       <button type="button" class="btn btn-primary btn-block" id="btnNewProfile">+ Neues Profil</button>
+      <button type="button" class="btn btn-ghost btn-block" id="btnResetDefaults">Standardprofile zurücksetzen</button>
+      <p class="muted small">Stellt alle mitgelieferten Profile mit ihren ursprünglichen Werten wieder her, auch gelöschte. Eigene Profile bleiben erhalten.</p>
     </section>
 
     <!-- ============ PROFILE EDIT ============ -->
@@ -269,6 +271,7 @@
           <button type="button" class="btn btn-ghost" id="btnDuplicate">Duplizieren</button>
           <button type="button" class="btn btn-danger" id="btnDelete">Löschen</button>
         </div>
+        <button type="button" class="btn btn-ghost btn-block" id="btnResetProfile" hidden>Auf Standard zurücksetzen</button>
       </form>
     </section>
 
