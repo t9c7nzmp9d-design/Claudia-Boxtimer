@@ -10,7 +10,7 @@ Einfacher Boxtimer als Web-App (PWA) fürs iPhone – private, nicht-kommerziell
 - **Zirkeltraining**: Stationen, Zeit pro Station, Wechselzeit (1-s-Schritte), Durchgänge und Pause nach jedem Durchgang einstellbar
 - Vorbereitungszeit in jedem Profil einstellbar (5-Sekunden-Schritte)
 - Zeiten im Editor in 10-Sekunden-Schritten
-- Beliebig viele **Profile** (anlegen, bearbeiten, duplizieren, löschen); Standardprofile: Boxen, Sparring, Sandsack (Pyramide 10·20·30·20·10 s, Pausen 10·20·20·10 s), HIIT, Zirkeltraining
+- Beliebig viele **Profile** (anlegen, bearbeiten, duplizieren, löschen); Standardprofile: Boxen, Training mit Warm-up und Cool-down, Sparring, Sandsack (Pyramide 10·20·30·20·10 s, Pausen 10·20·20·10 s), HIIT, Zirkeltraining
 - **Klopfsignal 5 Sekunden** (einstellbar 0–30 s) vor jedem Wechsel, **Gong** bei jedem Wechsel, dreifacher Gong am Ende
 - Start/Pause, nächste Phase überspringen, zurücksetzen
 - Rundenzähler, Fortschrittsbalken, Vorschau der nächsten Phase, Restzeit gesamt
