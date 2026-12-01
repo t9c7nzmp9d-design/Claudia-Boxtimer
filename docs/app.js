@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.6.0';
+  const VERSION = '1.6.1';
 
   // ------------------------------------------------------------------
   // Speicher (nur lokal auf dem Gerät)
@@ -21,6 +21,8 @@
 
   const DEFAULT_PROFILES = [
     { id: 'p-amateur', name: 'Boxen',    mode: 'equal',   rounds: 3, round: 180, rest: 60, prep: 10, warn: 5 },
+    { id: 'p-warmcool', name: 'Training mit Warm-up und Cool-down', mode: 'equal', rounds: 3, round: 180, rest: 60, prep: 10, warn: 5,
+      warmup: 300, cooldown: 300 },
     { id: 'p-sparring',name: 'Sparring', mode: 'equal',   rounds: 6, round: 120, rest: 60, prep: 10, warn: 5 },
     { id: 'p-bag',     name: 'Sandsack', mode: 'pyramid', rounds: 5, round: 30, rest: 10, prep: 10, warn: 5,
       pyrStart: 10, pyrStep: 10, pyrPeak: 30, restMode: 'pyramid', restStart: 10, restStep: 10 },
@@ -29,7 +31,7 @@
       stations: 6, station: 60, change: 1, circuits: 3, circuitRest: 120 },
   ];
   const DEFAULT_SETTINGS = { volume: 90, wakeLock: true, endGong: true };
-  const PROFILE_SCHEMA = 4;
+  const PROFILE_SCHEMA = 5;
 
   let profiles = store.get('bt.profiles', null);
   if (!Array.isArray(profiles) || profiles.length === 0) {
@@ -51,6 +53,12 @@
     const circuit = { ...DEFAULT_PROFILES.find(p => p.id === 'p-circuit') };
     const lastDefault = profiles.reduce((acc, p, i) => (p.id.startsWith('p-') && DEFAULT_PROFILES.some(d => d.id === p.id) ? i : acc), -1);
     profiles.splice(lastDefault + 1, 0, circuit);
+  }
+  if (store.get('bt.schema', 1) < 5 && !profiles.some(p => p.id === 'p-warmcool')) {
+    // „Training mit Warm-up und Cool-down“ direkt hinter „Boxen“ einfügen
+    const warmcool = { ...DEFAULT_PROFILES.find(p => p.id === 'p-warmcool') };
+    const boxen = profiles.findIndex(p => p.id === 'p-amateur');
+    profiles.splice(boxen + 1, 0, warmcool);
   }
   store.set('bt.schema', PROFILE_SCHEMA);
   let activeId = store.get('bt.activeId', profiles[0].id);
@@ -924,7 +932,10 @@
     if (p.id === activeId || editingIsNew) {
       activeId = p.id;
       saveActive();
-      if (T.state === 'idle' || T.state === 'done') resetTimer();
+      // Timer sofort auf das gespeicherte Profil umstellen; nur ein laufender Timer fragt vorher nach
+      if (T.state !== 'running' || confirm('Der Timer läuft. Jetzt auf das gespeicherte Profil umstellen? Der Timer wird zurückgesetzt.')) {
+        resetTimer();
+      }
     }
     toast('Profil gespeichert');
     editing = null;
