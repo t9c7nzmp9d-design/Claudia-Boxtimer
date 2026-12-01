@@ -80,15 +80,25 @@
         </div>
 
         <div class="field">
-          <span class="field-label">Rundenart</span>
-          <div class="segmented" id="modeSwitch" role="group">
-            <button type="button" data-mode="equal">Gleich</button>
+          <span class="field-label">Workout</span>
+          <div class="segmented segmented-4" id="modeSwitch" role="group">
+            <button type="button" data-mode="equal">Runden</button>
             <button type="button" data-mode="pyramid">Pyramide</button>
             <button type="button" data-mode="circuit">Zirkel</button>
+            <button type="button" data-mode="free">Frei</button>
           </div>
         </div>
 
         <div id="equalFields">
+        <div class="field field-warm">
+          <span class="field-label"><i class="dot dot-teal"></i>Warm-up</span>
+          <div class="timefield" data-field="warmup" data-min="0" data-max="3600" data-step="30">
+            <button type="button" class="step-btn" data-dir="-1" aria-label="weniger">−</button>
+            <input type="number" inputmode="numeric" class="tf-min" min="0" max="99" aria-label="Minuten"><span class="colon">:</span><input type="number" inputmode="numeric" class="tf-sec" min="0" max="59" aria-label="Sekunden">
+            <button type="button" class="step-btn" data-dir="1" aria-label="mehr">+</button>
+          </div>
+          <small class="muted">Vor der ersten Runde. 0:00 = kein Warm-up.</small>
+        </div>
         <div class="field">
           <span class="field-label">Anzahl Runden</span>
           <div class="stepper" data-field="rounds" data-min="1" data-max="99" data-step="1">
@@ -182,6 +192,13 @@
           <p class="pyr-preview" id="circuitPreview"></p>
         </div>
 
+        <div id="freeFields" hidden>
+          <p class="muted">Beliebig viele Phasen hintereinander. Name, Zeit und Farbe jeder Phase frei wählbar.</p>
+          <ol class="step-list" id="stepList"></ol>
+          <button type="button" class="btn btn-block" id="btnAddStep">+ Phase hinzufügen</button>
+          <p class="pyr-preview" id="freePreview"></p>
+        </div>
+
         <div id="restSection">
         <div class="field">
           <span class="field-label"><i class="dot dot-red"></i>Pausen</span>
@@ -219,6 +236,16 @@
           </div>
           <p class="pyr-preview rest-preview" id="restPreview"></p>
         </div>
+        </div>
+
+        <div class="field field-warm" id="cooldownField">
+          <span class="field-label"><i class="dot dot-teal"></i>Cool-down</span>
+          <div class="timefield" data-field="cooldown" data-min="0" data-max="3600" data-step="30">
+            <button type="button" class="step-btn" data-dir="-1" aria-label="weniger">−</button>
+            <input type="number" inputmode="numeric" class="tf-min" min="0" max="99" aria-label="Minuten"><span class="colon">:</span><input type="number" inputmode="numeric" class="tf-sec" min="0" max="59" aria-label="Sekunden">
+            <button type="button" class="step-btn" data-dir="1" aria-label="mehr">+</button>
+          </div>
+          <small class="muted">Nach der letzten Runde. 0:00 = kein Cool-down.</small>
         </div>
 
 
@@ -297,10 +324,12 @@
         <li><span class="tag tag-green">Grün</span> Runde – große Zeitanzeige</li>
         <li><span class="tag tag-red">Rot</span> Pause – große Zeitanzeige</li>
         <li><span class="tag tag-blue">Blau</span> Wechsel zwischen Stationen (Zirkeltraining)</li>
+        <li><span class="tag tag-teal">Türkis</span> Warm-up und Cool-down</li>
         <li><strong>Klopfsignal</strong> 5 Sekunden (einstellbar) vor jedem Wechsel</li>
         <li><strong>Gong</strong> bei jedem Wechsel, dreifacher Gong am Ende</li>
         <li>Beliebig viele Profile anlegen, bearbeiten, duplizieren, löschen</li>
         <li><strong>Pyramide:</strong> Rundenzeiten steigen und fallen, z. B. 0:10 · 0:20 · 0:30 · 0:20 · 0:10 – wahlweise mit gleicher Pause oder Pausen-Pyramide (z. B. 0:10 · 0:20 · 0:20 · 0:10)</li>
+        <li><strong>Frei:</strong> beliebig viele Phasen mit eigenem Namen, eigener Zeit und Farbe aneinanderreihen</li>
         <li><strong>Zirkeltraining:</strong> Stationen, Zeit pro Station, Wechselzeit, Durchgänge und Pause nach jedem Durchgang frei einstellbar</li>
       </ul>
 

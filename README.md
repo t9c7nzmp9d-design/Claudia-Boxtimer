@@ -5,6 +5,8 @@ Einfacher Boxtimer als Web-App (PWA) fürs iPhone – private, nicht-kommerziell
 ## Funktionen
 - **Rundenzeit in Grün**, **Pausenzeit in Rot**, Vorbereitungszeit in Gelb – jeweils mit großer Zeitanzeige
 - **Pyramide**: Rundenzeiten steigen und fallen (z. B. 0:10 · 0:20 · 0:30 · 0:20 · 0:10) mit gleicher Pause oder Pausen-Pyramide (z. B. 0:10 · 0:20 · 0:20 · 0:10)
+- **Workouts**: Runden (mit optionalem Warm-up und Cool-down), Pyramide, Zirkel, Frei
+- **Frei**: beliebig viele Phasen mit eigenem Namen, eigener Zeit (5-s-Schritte) und Farbe (Belastung/Pause/Sonstiges) aneinanderreihen, verschieben, duplizieren, löschen
 - **Zirkeltraining**: Stationen, Zeit pro Station, Wechselzeit (1-s-Schritte), Durchgänge und Pause nach jedem Durchgang einstellbar
 - Vorbereitungszeit in jedem Profil einstellbar (5-Sekunden-Schritte)
 - Zeiten im Editor in 10-Sekunden-Schritten

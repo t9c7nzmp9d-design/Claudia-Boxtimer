@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
 
   // ------------------------------------------------------------------
   // Speicher (nur lokal auf dem Gerät)
@@ -85,6 +85,14 @@
   }
   const isPyramid = p => p.mode === 'pyramid';
   const isCircuit = p => p.mode === 'circuit';
+  const isFree = p => p.mode === 'free';
+  const isEqual = p => !isPyramid(p) && !isCircuit(p) && !isFree(p);
+  const MAX_STEPS = 500;
+  const KIND_TYPE = { work: 'round', rest: 'rest', other: 'change' };
+  const DEFAULT_STEPS = [
+    { name: 'Belastung', dur: 30, kind: 'work' },
+    { name: 'Pause', dur: 15, kind: 'rest' },
+  ];
 
   // Rundenzeiten eines Profils, z. B. Pyramide 10, 20, 30, 20, 10
   function roundTimes(p) {
@@ -314,27 +322,49 @@
     profile: null,
   };
 
+  // Ablauf eines Profils als Liste von Phasen (Typ bestimmt Farbe und Ton)
   function buildPhases(p) {
     const list = [];
-    if (p.prep > 0) list.push({ type: 'prep', dur: p.prep, n: 0 });
-    if (isCircuit(p)) {
+    const add = (type, dur, label, name, counter, extra = {}) => {
+      if (dur > 0) list.push({ type, dur, label, name, counter, ...extra });
+    };
+    let firstCounter;
+
+    if (isFree(p)) {
+      const steps = (p.steps && p.steps.length ? p.steps : DEFAULT_STEPS);
+      firstCounter = `Phase 1/${steps.length}`;
+      add('prep', p.prep, 'VORBEREITUNG', 'Vorbereitung', firstCounter);
+      steps.forEach((st, k) => {
+        const name = (st.name || '').trim() || `Phase ${k + 1}`;
+        add(KIND_TYPE[st.kind] || 'round', st.dur, name.toUpperCase(), name, `Phase ${k + 1}/${steps.length}`, { free: true });
+      });
+    } else if (isCircuit(p)) {
       // Zirkel: Stationen mit Wechselzeit, nach jedem Durchgang eine Pause
+      firstCounter = `Durchgang 1/${p.circuits}`;
+      add('prep', p.prep, 'VORBEREITUNG', 'Vorbereitung', firstCounter);
       for (let c = 1; c <= p.circuits; c++) {
+        const counter = `Durchgang ${c}/${p.circuits}`;
         for (let st = 1; st <= p.stations; st++) {
-          list.push({ type: 'round', dur: p.station, n: st, circuit: c });
-          if (st < p.stations && p.change > 0) list.push({ type: 'change', dur: p.change, n: st, circuit: c });
+          add('round', p.station, `STATION ${st}/${p.stations}`, `Station ${st}`, counter, { station: true });
+          if (st < p.stations) add('change', p.change, 'WECHSEL', 'Wechsel', counter);
         }
-        if (c < p.circuits && p.circuitRest > 0) list.push({ type: 'rest', dur: p.circuitRest, n: c, circuit: c });
+        if (c < p.circuits) add('rest', p.circuitRest, 'PAUSE', 'Pause', counter);
       }
-      return list;
+    } else {
+      const times = roundTimes(p);
+      const rests = restTimes(p);
+      const n = times.length;
+      firstCounter = `Runde 1/${n}`;
+      add('prep', p.prep, 'VORBEREITUNG', 'Vorbereitung', firstCounter);
+      if (isEqual(p)) add('warmup', p.warmup || 0, 'WARM-UP', 'Warm-up', `0/${n} Runden`);
+      times.forEach((dur, k) => {
+        const i = k + 1;
+        add('round', dur, `RUNDE ${i}`, `Runde ${i}`, `Runde ${i}/${n}`);
+        if (i < n) add('rest', rests[k], 'PAUSE', 'Pause', `Runde ${i}/${n}`);
+      });
+      if (isEqual(p)) add('cooldown', p.cooldown || 0, 'COOL-DOWN', 'Cool-down', `${n}/${n} Runden`);
     }
-    const times = roundTimes(p);
-    const rests = restTimes(p);
-    times.forEach((dur, k) => {
-      const i = k + 1;
-      list.push({ type: 'round', dur, n: i });
-      if (i < times.length && rests[k] > 0) list.push({ type: 'rest', dur: rests[k], n: i });
-    });
+    if (!list.length) add('round', 10, 'RUNDE 1', 'Runde 1', firstCounter || '');
     return list;
   }
 
@@ -351,9 +381,9 @@
 
   // Gong bei jedem Wechsel; nach einer kurzen Wechselzeit nur ein Klopfer als Startsignal
   function phaseStartSound(phase, prev) {
-    if (phase.type === 'change') Sound.gong(1);
-    else if (phase.type === 'round' && prev && prev.type === 'change') Sound.tick();
-    else if (phase.type === 'round' || phase.type === 'rest') Sound.gong(1);
+    if (phase.type === 'prep') return;
+    if (phase.station && prev && prev.type === 'change') Sound.tick();
+    else Sound.gong(1);
   }
 
   function start() {
@@ -462,57 +492,59 @@
   };
   let lastKey = '';
 
+  function idleSummary(p) {
+    if (isFree(p)) {
+      const steps = p.steps || [];
+      return `${steps.length} ${steps.length === 1 ? 'Phase' : 'Phasen'}: ` +
+        steps.slice(0, 4).map(st => st.name).join(' · ') + (steps.length > 4 ? ' …' : '');
+    }
+    if (isCircuit(p)) {
+      return `${p.circuits} × ${p.stations} Stationen à ${fmt(p.station)}  ·  Wechsel ${fmt(p.change)}  ·  Pause ${fmt(p.circuitRest)}`;
+    }
+    const times = roundTimes(p);
+    if (isPyramid(p)) {
+      return `Pyramide ${fmt(times[0])} → ${fmt(Math.max(...times))} → ${fmt(times[times.length - 1])}  ·  Pause ${restLabel(p)}`;
+    }
+    let text = `${times.length} × ${fmt(times[0])}  ·  Pause ${restLabel(p)}`;
+    if (p.warmup > 0) text = `Warm-up ${fmt(p.warmup)}  ·  ` + text;
+    if (p.cooldown > 0) text += `  ·  Cool-down ${fmt(p.cooldown)}`;
+    return text;
+  }
+
   function render() {
     const p = T.profile;
     const phase = T.phases[T.idx];
-    const times = roundTimes(p);
-    const circuit = isCircuit(p);
-    const nRounds = circuit ? p.circuits : times.length;
     let remMs;
     if (T.state === 'running') remMs = Math.max(0, T.endAt - performance.now());
     else remMs = T.remainingMs;
     const remSec = Math.ceil(remMs / 1000 - 1e-6);
+    const firstWork = T.phases.find(ph => ph.type !== 'prep') || T.phases[0];
 
-    let phaseAttr, label, timeText, progress, nextText;
+    let phaseAttr, label, timeText, progress, nextText, roundText;
     if (T.state === 'idle') {
       phaseAttr = 'idle';
       label = 'BEREIT';
-      timeText = fmt(circuit ? p.station : times[0]);
+      timeText = fmt(firstWork.dur);
       progress = 0;
-      nextText = circuit
-        ? `${p.circuits} × ${p.stations} Stationen à ${fmt(p.station)}  ·  Wechsel ${fmt(p.change)}  ·  Pause ${fmt(p.circuitRest)}`
-        : isPyramid(p)
-        ? `Pyramide ${fmt(times[0])} → ${fmt(Math.max(...times))} → ${fmt(times[nRounds - 1])}  ·  Pause ${restLabel(p)}`
-        : `${nRounds} × ${fmt(times[0])}  ·  Pause ${restLabel(p)}`;
+      nextText = idleSummary(p);
+      roundText = firstWork.counter;
     } else if (T.state === 'done') {
       phaseAttr = 'done';
       label = 'FERTIG';
       timeText = '0:00';
       progress = 1;
       nextText = 'Starke Leistung! 🥊';
+      roundText = T.phases[T.phases.length - 1].counter;
     } else {
       phaseAttr = phase.type;
-      label = phase.type === 'round' ? (circuit ? `STATION ${phase.n}/${p.stations}` : `RUNDE ${phase.n}`)
-        : phase.type === 'rest' ? 'PAUSE'
-        : phase.type === 'change' ? 'WECHSEL'
-        : 'VORBEREITUNG';
+      label = phase.label;
       if (T.state === 'paused') label += ' – PAUSIERT';
       timeText = fmt(remSec);
       progress = 1 - remMs / (phase.dur * 1000);
       const nxt = T.phases[T.idx + 1];
-      if (!nxt) nextText = circuit ? 'Letzte Station!' : 'Letzte Runde!';
-      else if (nxt.type === 'round') nextText = circuit
-        ? `Danach: Station ${nxt.n} (${fmt(nxt.dur)})`
-        : `Danach: Runde ${nxt.n} (${fmt(nxt.dur)})`;
-      else if (nxt.type === 'change') nextText = `Danach: Wechsel (${fmt(nxt.dur)})`;
-      else nextText = `Danach: Pause (${fmt(nxt.dur)})`;
+      nextText = nxt ? `Danach: ${nxt.name} (${fmt(nxt.dur)})` : 'Gleich geschafft!';
+      roundText = phase.counter;
     }
-
-    const roundNo = T.state === 'idle' ? 1
-      : T.state === 'done' ? nRounds
-      : phase.type === 'prep' ? 1
-      : circuit ? phase.circuit : phase.n;
-    const roundText = `${circuit ? 'Durchgang' : 'Runde'} ${roundNo}/${nRounds}`;
 
     // verbleibende Gesamtzeit
     let totalRem = 0;
@@ -545,7 +577,7 @@
     el.start.setAttribute('aria-label', T.state === 'running' ? 'Pause' : 'Start');
 
     const meta = document.querySelector('meta[name="theme-color"]');
-    const colors = { round: '#17a34a', rest: '#dc2626', prep: '#d99a00', change: '#2563eb', done: '#2b3340', idle: '#111418' };
+    const colors = { round: '#17a34a', rest: '#dc2626', prep: '#d99a00', change: '#2563eb', warmup: '#0f766e', cooldown: '#0f766e', done: '#2b3340', idle: '#111418' };
     if (meta && currentView === 'timer') meta.setAttribute('content', colors[phaseAttr] || '#111418');
   }
 
@@ -591,7 +623,12 @@
       const meta = document.createElement('span');
       meta.className = 'p-meta';
       const times = roundTimes(p);
-      if (isCircuit(p)) {
+      if (isFree(p)) {
+        const steps = p.steps || [];
+        meta.innerHTML =
+          `<span>Frei · ${steps.length} ${steps.length === 1 ? 'Phase' : 'Phasen'}</span>` +
+          `<span>≈ ${fmt(totalSeconds(p))}</span>`;
+      } else if (isCircuit(p)) {
         meta.innerHTML =
           `<span>Zirkel · ${p.circuits} × ${p.stations} Stationen</span>` +
           `<span class="g">${fmt(p.station)}</span>` +
@@ -602,8 +639,9 @@
         const roundInfo = isPyramid(p)
           ? `${fmt(p.pyrStart)}–${fmt(Math.max(...times))}`
           : fmt(p.round);
+        const extras = isEqual(p) && (p.warmup > 0 || p.cooldown > 0) ? ' + Warm-up/Cool-down' : '';
         meta.innerHTML =
-          `<span>${isPyramid(p) ? 'Pyramide · ' : ''}${times.length} ${times.length === 1 ? 'Runde' : 'Runden'}</span>` +
+          `<span>${isPyramid(p) ? 'Pyramide · ' : ''}${times.length} ${times.length === 1 ? 'Runde' : 'Runden'}${extras}</span>` +
           `<span class="g">${roundInfo}</span>` +
           `<span class="r">${restLabel(p)}</span>` +
           `<span>≈ ${fmt(totalSeconds(p))}</span>`;
@@ -647,12 +685,15 @@
   $$('#restModeSwitch button').forEach(b => b.addEventListener('click', () => setRestMode(b.dataset.mode)));
 
   function setEditMode(mode) {
-    editMode = ['pyramid', 'circuit'].includes(mode) ? mode : 'equal';
+    editMode = ['pyramid', 'circuit', 'free'].includes(mode) ? mode : 'equal';
     $$('#modeSwitch button').forEach(b => b.classList.toggle('active', b.dataset.mode === editMode));
     $('#equalFields').hidden = editMode !== 'equal';
     $('#pyramidFields').hidden = editMode !== 'pyramid';
     $('#circuitFields').hidden = editMode !== 'circuit';
-    $('#restSection').hidden = editMode === 'circuit';
+    $('#freeFields').hidden = editMode !== 'free';
+    $('#restSection').hidden = editMode === 'circuit' || editMode === 'free';
+    $('#cooldownField').hidden = editMode !== 'equal';
+    if (editMode === 'free') renderSteps();
     updateEditTotal();
   }
   $$('#modeSwitch button').forEach(b => b.addEventListener('click', () => setEditMode(b.dataset.mode)));
@@ -700,6 +741,9 @@
       change: clamp(fieldValue('change'), 0, 600),
       circuits: clamp(fieldValue('circuits'), 1, 20),
       circuitRest: clamp(fieldValue('circuitRest'), 0, 5940),
+      warmup: clamp(fieldValue('warmup'), 0, 3600),
+      cooldown: clamp(fieldValue('cooldown'), 0, 3600),
+      steps: editSteps.map(st => ({ name: st.name.trim() || 'Phase', dur: clamp(st.dur, 1, 5940), kind: st.kind })),
       prep: clamp(fieldValue('prep'), 0, 300),
       warn: clamp(fieldValue('warn'), 0, 30),
     };
@@ -716,8 +760,109 @@
     $('#circuitPreview').textContent =
       `${p.circuits} ${p.circuits === 1 ? 'Durchgang' : 'Durchgänge'} × ${p.stations} Stationen à ${fmt(p.station)}, ` +
       `Wechsel ${fmt(p.change)}, Pause ${fmt(p.circuitRest)}`;
+    const sumKind = kind => sum(p.steps.filter(st => st.kind === kind).map(st => st.dur));
+    $('#freePreview').textContent =
+      `${p.steps.length} ${p.steps.length === 1 ? 'Phase' : 'Phasen'} · ` +
+      `Belastung ${fmt(sumKind('work'))} · Pause ${fmt(sumKind('rest'))}` +
+      (sumKind('other') ? ` · Sonstiges ${fmt(sumKind('other'))}` : '');
     $('#editTotal').textContent = `Gesamtdauer: ${fmtLong(totalSeconds(p))}`;
   }
+
+  // --- Freies Workout: Phasenliste bearbeiten ---
+  let editSteps = [];
+  const KIND_LABEL = { work: 'Belastung', rest: 'Pause', other: 'Sonstiges' };
+
+  function renderSteps() {
+    const ol = $('#stepList');
+    ol.textContent = '';
+    editSteps.forEach((st, i) => {
+      const li = document.createElement('li');
+      li.className = 'step-card';
+      li.dataset.kind = st.kind;
+      li.dataset.i = i;
+      const options = Object.entries(KIND_LABEL)
+        .map(([k, v]) => `<option value="${k}"${k === st.kind ? ' selected' : ''}>${v}</option>`).join('');
+      li.innerHTML = `
+        <div class="step-row">
+          <input type="text" class="step-name" maxlength="30" aria-label="Name der Phase">
+          <select class="step-kind" aria-label="Art der Phase">${options}</select>
+        </div>
+        <div class="step-row">
+          <button type="button" class="mini-btn" data-act="minus" aria-label="weniger">−</button>
+          <div class="step-time">
+            <input type="number" inputmode="numeric" class="st-min" min="0" max="99" aria-label="Minuten"><span class="colon">:</span><input type="number" inputmode="numeric" class="st-sec" min="0" max="59" aria-label="Sekunden">
+          </div>
+          <button type="button" class="mini-btn" data-act="plus" aria-label="mehr">+</button>
+          <button type="button" class="mini-btn" data-act="up" aria-label="nach oben"${i === 0 ? ' disabled' : ''}>↑</button>
+          <button type="button" class="mini-btn" data-act="down" aria-label="nach unten"${i === editSteps.length - 1 ? ' disabled' : ''}>↓</button>
+          <button type="button" class="mini-btn" data-act="copy" aria-label="duplizieren">⧉</button>
+          <button type="button" class="mini-btn danger" data-act="remove" aria-label="entfernen"${editSteps.length <= 1 ? ' disabled' : ''}>✕</button>
+        </div>`;
+      $('.step-name', li).value = st.name;
+      writeStepTime(li, st.dur);
+      ol.append(li);
+    });
+    $('#btnAddStep').disabled = editSteps.length >= MAX_STEPS;
+    updateEditTotal();
+  }
+  function writeStepTime(li, sec) {
+    $('.st-min', li).value = Math.floor(sec / 60);
+    $('.st-sec', li).value = String(sec % 60).padStart(2, '0');
+  }
+  function readStepTime(li) {
+    return (parseInt($('.st-min', li).value, 10) || 0) * 60 + (parseInt($('.st-sec', li).value, 10) || 0);
+  }
+
+  // Zeit in 5-Sekunden-Schritten, Reihenfolge ändern, duplizieren, entfernen
+  const STEP_SECONDS = 5;
+  const stepActions = {
+    plus: (st, i, li) => { st.dur = clamp(Math.floor(st.dur / STEP_SECONDS) * STEP_SECONDS + STEP_SECONDS, 1, 5940); writeStepTime(li, st.dur); return false; },
+    minus: (st, i, li) => { st.dur = clamp(Math.ceil(st.dur / STEP_SECONDS) * STEP_SECONDS - STEP_SECONDS, 1, 5940); writeStepTime(li, st.dur); return false; },
+    up: (st, i) => { [editSteps[i - 1], editSteps[i]] = [editSteps[i], editSteps[i - 1]]; return true; },
+    down: (st, i) => { [editSteps[i + 1], editSteps[i]] = [editSteps[i], editSteps[i + 1]]; return true; },
+    copy: (st, i) => { if (editSteps.length < MAX_STEPS) editSteps.splice(i + 1, 0, { ...st }); return true; },
+    remove: (st, i) => { if (editSteps.length > 1) editSteps.splice(i, 1); return true; },
+  };
+  $('#stepList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn || btn.disabled) return;
+    const li = btn.closest('.step-card');
+    const i = +li.dataset.i;
+    const rerender = stepActions[btn.dataset.act](editSteps[i], i, li);
+    if (rerender) renderSteps(); else updateEditTotal();
+  });
+  $('#stepList').addEventListener('input', e => {
+    const li = e.target.closest('.step-card');
+    if (!li) return;
+    const st = editSteps[+li.dataset.i];
+    if (e.target.classList.contains('step-name')) st.name = e.target.value;
+    else if (e.target.classList.contains('step-kind')) { st.kind = e.target.value; li.dataset.kind = st.kind; }
+    else st.dur = readStepTime(li);
+    updateEditTotal();
+  });
+  $('#stepList').addEventListener('change', e => {
+    const li = e.target.closest('.step-card');
+    if (!li) return;
+    const st = editSteps[+li.dataset.i];
+    if (e.target.classList.contains('step-kind')) { st.kind = e.target.value; li.dataset.kind = st.kind; }
+    if (e.target.matches('.st-min, .st-sec')) {
+      st.dur = clamp(readStepTime(li), 1, 5940);
+      writeStepTime(li, st.dur);
+    }
+    updateEditTotal();
+  });
+  $('#stepList').addEventListener('focusin', e => { if (e.target.matches('input[type=number]')) e.target.select(); });
+  $('#btnAddStep').addEventListener('click', () => {
+    if (editSteps.length >= MAX_STEPS) return;
+    const last = editSteps[editSteps.length - 1];
+    editSteps.push(last && last.kind === 'work'
+      ? { name: 'Pause', dur: 15, kind: 'rest' }
+      : { name: 'Belastung', dur: 30, kind: 'work' });
+    renderSteps();
+    const cards = $$('#stepList .step-card');
+    const input = cards.length && $('.step-name', cards[cards.length - 1]);
+    if (input) { input.focus(); input.select(); }
+  });
 
   function openEditor(id) {
     const existing = profiles.find(p => p.id === id);
@@ -727,11 +872,12 @@
       name: '', rounds: 3, round: 180, rest: 60, prep: 10, warn: 5,
     };
     editing = { mode: 'equal', pyrStart: 10, pyrStep: 10, pyrPeak: 30, restMode: 'equal', restStart: 10, restStep: 10,
-      stations: 6, station: 60, change: 1, circuits: 3, circuitRest: 120, ...editing };
+      stations: 6, station: 60, change: 1, circuits: 3, circuitRest: 120, warmup: 0, cooldown: 0, ...editing };
+    editSteps = (editing.steps && editing.steps.length ? editing.steps : DEFAULT_STEPS).map(st => ({ ...st }));
     $('#editTitle').textContent = editingIsNew ? 'Neues Profil' : 'Profil bearbeiten';
     $('#fName').value = editing.name;
     ['rounds', 'round', 'rest', 'prep', 'warn', 'pyrStart', 'pyrStep', 'pyrPeak', 'restStart', 'restStep',
-      'stations', 'station', 'change', 'circuits', 'circuitRest'].forEach(f => setField(f, editing[f]));
+      'stations', 'station', 'change', 'circuits', 'circuitRest', 'warmup', 'cooldown'].forEach(f => setField(f, editing[f]));
     setEditMode(editing.mode);
     setRestMode(editing.restMode);
     $('#btnDelete').hidden = editingIsNew;
