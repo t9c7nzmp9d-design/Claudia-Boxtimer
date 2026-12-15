@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
 
   // ------------------------------------------------------------------
   // Speicher (nur lokal auf dem Gerät)
@@ -30,7 +30,7 @@
     { id: 'p-circuit', name: 'Zirkeltraining', mode: 'circuit', rounds: 3, round: 60, rest: 120, prep: 10, warn: 5,
       stations: 6, station: 60, change: 1, circuits: 3, circuitRest: 120 },
   ];
-  const DEFAULT_SETTINGS = { volume: 90, wakeLock: true, endGong: true };
+  const DEFAULT_SETTINGS = { volume: 90, wakeLock: true, endGong: true, mixAudio: true };
   const PROFILE_SCHEMA = 5;
 
   let profiles = store.get('bt.profiles', null);
@@ -144,10 +144,7 @@
     master: null,
 
     unlock() {
-      try {
-        // iOS 17+: Ton auch bei aktiviertem Stummschalter abspielen
-        if (navigator.audioSession) navigator.audioSession.type = 'playback';
-      } catch (_) { /* nicht unterstützt */ }
+      this.applySession();
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
@@ -170,6 +167,15 @@
         src.start(0);
       }
       if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    },
+
+    // iOS 17+: 'ambient' = Musik anderer Apps (Spotify …) läuft weiter,
+    // Stummschalter schaltet den Timer aber stumm. 'playback' = Timer immer
+    // hörbar, unterbricht aber andere Musik.
+    applySession() {
+      try {
+        if (navigator.audioSession) navigator.audioSession.type = settings.mixAudio ? 'ambient' : 'playback';
+      } catch (_) { /* nicht unterstützt */ }
     },
 
     setVolume(v) {
@@ -997,10 +1003,12 @@
   // ------------------------------------------------------------------
   // Einstellungen
   // ------------------------------------------------------------------
-  const sVolume = $('#sVolume'), sWake = $('#sWake'), sEndGong = $('#sEndGong');
+  const sVolume = $('#sVolume'), sWake = $('#sWake'), sEndGong = $('#sEndGong'), sMix = $('#sMix');
   sVolume.value = settings.volume;
   sWake.checked = settings.wakeLock;
   sEndGong.checked = settings.endGong;
+  sMix.checked = settings.mixAudio;
+  sMix.addEventListener('change', () => { settings.mixAudio = sMix.checked; saveSettings(); Sound.applySession(); });
   sVolume.addEventListener('input', () => {
     settings.volume = +sVolume.value;
     Sound.setVolume(settings.volume);
